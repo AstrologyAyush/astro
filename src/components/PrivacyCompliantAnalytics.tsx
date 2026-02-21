@@ -112,18 +112,39 @@ const PrivacyCompliantAnalytics = () => {
 
   const handleDataExport = async (userId?: string) => {
     try {
-      let query = supabase.from('user_activities').select('*');
-      
-      if (userId) {
-        query = query.eq('user_id', userId);
+      const PAGE_SIZE = 1000;
+      let allData: any[] = [];
+      let page = 0;
+      let hasMore = true;
+
+      while (hasMore) {
+        let query = supabase
+          .from('user_activities')
+          .select('*')
+          .order('created_at', { ascending: true })
+          .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+
+        if (userId) {
+          query = query.eq('user_id', userId);
+        }
+
+        const { data, error } = await query;
+
+        if (error) throw error;
+
+        if (!data || data.length === 0) {
+          hasMore = false;
+        } else {
+          allData.push(...data);
+          if (data.length < PAGE_SIZE) {
+            hasMore = false;
+          }
+          page++;
+        }
       }
 
-      const { data, error } = await query;
-
-      if (error) throw error;
-
       // Create downloadable JSON file
-      const dataBlob = new Blob([JSON.stringify(data, null, 2)], {
+      const dataBlob = new Blob([JSON.stringify(allData, null, 2)], {
         type: 'application/json'
       });
 
