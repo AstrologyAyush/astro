@@ -88,8 +88,8 @@ serve(async (req) => {
       console.log('🔥 EDGE DEBUG: Generated prompt length:', prompt.length);
       console.log('🔥 EDGE DEBUG: Prompt preview:', prompt.substring(0, 200) + '...');
       
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${GEMINI_API_KEY}`;
-      console.log('🔥 EDGE DEBUG: Gemini URL:', geminiUrl.replace(GEMINI_API_KEY, '[HIDDEN]'));
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent`;
+      console.log('🔥 EDGE DEBUG: Gemini URL:', geminiUrl);
       
       // Add timeout to prevent hanging requests
       const controller = new AbortController();
@@ -99,6 +99,7 @@ serve(async (req) => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'x-goog-api-key': GEMINI_API_KEY as string,
         },
         signal: controller.signal,
         body: JSON.stringify((() => {
