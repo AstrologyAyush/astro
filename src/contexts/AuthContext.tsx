@@ -102,16 +102,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       setIsLoading(true);
       
-      // For now, create a profile from user metadata since we don't have database tables
+      // Fetch profile from database
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (profileError) {
+        console.error('Error fetching profile:', profileError);
+      }
+
+      let currentProfile = profileData;
+
+      if (!currentProfile) {
+        // Create new profile if not exists
+        const { data: newProfile, error: createError } = await supabase
+          .from('profiles')
+          .insert({
+            user_id: user.id,
+            first_name: user.user_metadata?.first_name || '',
+            last_name: user.user_metadata?.last_name || '',
+            date_of_birth: null,
+          })
+          .select()
+          .single();
+
+        if (createError) {
+          console.error('Error creating profile:', createError);
+        } else {
+          currentProfile = newProfile;
+        }
+      }
+
+      // Fetch saved kundalis
+      const { data: savedChartsData, error: chartsError } = await supabase
+        .from('kundali_reports')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (chartsError) {
+        console.error('Error fetching saved charts:', chartsError);
+      }
+
       const profile: UserProfile = {
         id: user.id,
         email: user.email!,
-        firstName: user.user_metadata?.first_name || '',
-        lastName: user.user_metadata?.last_name || '',
-        birthDate: '',
+        firstName: currentProfile?.first_name || '',
+        lastName: currentProfile?.last_name || '',
+        birthDate: currentProfile?.date_of_birth || '',
         profileImage: '',
         settings: defaultSettings,
-        savedCharts: [],
+        savedCharts: savedChartsData?.map(chart => ({
+          id: chart.id,
+          name: chart.name,
+          birthData: chart.birth_data,
+          chartData: chart.kundali_data,
+          createdAt: chart.created_at,
+        })) || [],
       };
 
       setUserProfile(profile);
@@ -201,7 +250,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user || !userProfile) return false;
 
     try {
-      // Update local state since we don't have database tables yet
+      // Update Supabase
+      const updatePayload: any = {};
+      if (profileData.firstName !== undefined) updatePayload.first_name = profileData.firstName;
+      if (profileData.lastName !== undefined) updatePayload.last_name = profileData.lastName;
+      if (profileData.birthDate !== undefined) updatePayload.date_of_birth = profileData.birthDate;
+
+      const { error } = await supabase
+        .from('profiles')
+        .update(updatePayload)
+        .eq('user_id', user.id);
+
+      if (error) {
+        console.error('Error updating profile in DB:', error);
+        return false;
+      }
+
+      // Update local state
       const updatedProfile = { ...userProfile, ...profileData };
       setUserProfile(updatedProfile);
       
@@ -222,15 +287,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user || !userProfile) return false;
 
     try {
+      // Retrieve profile ID
+      const { data: profileData } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('user_id', user.id)
+        .single();
+
+      const profileId = profileData?.id;
+
+      const { data, error } = await supabase
+        .from('kundali_reports')
+        .insert({
+          user_id: user.id,
+          profile_id: profileId,
+          name,
+          birth_data: birthData,
+          kundali_data: chartData,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error saving kundali to DB:', error);
+        return false;
+      }
+
       const newChart = {
-        id: Date.now().toString(),
-        name,
-        birthData,
-        chartData,
-        createdAt: new Date().toISOString(),
+        id: data.id,
+        name: data.name,
+        birthData: data.birth_data,
+        chartData: data.kundali_data,
+        createdAt: data.created_at,
       };
 
-      const updatedCharts = [...userProfile.savedCharts, newChart];
+      const updatedCharts = [newChart, ...userProfile.savedCharts];
       setUserProfile({ ...userProfile, savedCharts: updatedCharts });
       
       // Track kundali calculation activity
@@ -254,6 +345,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user || !userProfile) return false;
 
     try {
+      const { error } = await supabase
+        .from('kundali_reports')
+        .delete()
+        .eq('id', id);
+
+      if (error) {
+        console.error('Error deleting kundali from DB:', error);
+        return false;
+      }
+
       const updatedCharts = userProfile.savedCharts.filter(chart => chart.id !== id);
       setUserProfile({ ...userProfile, savedCharts: updatedCharts });
       return true;
