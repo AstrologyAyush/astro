@@ -39,12 +39,16 @@ const InteractiveKundaliChart: React.FC<InteractiveKundaliChartProps> = ({
     return language === 'hi' ? hi : en;
   };
 
-  // Create houses array with planets (fix house calculation)
+  // Helper to calculate house number from a zodiac sign relative to the ascendant
+  const getHouseFromSign = (signNumber: number) => {
+    return ((signNumber - ascendant + 12) % 12) + 1;
+  };
+
+  // Create houses array with planets
   const houses = Array.from({ length: 12 }, (_, index) => {
     const houseNumber = index + 1;
-    // Fix: Calculate proper house positions relative to ascendant
     const planetsInHouse = planets.filter(planet => {
-      const properHouse = ((planet.rashi - ascendant + 12) % 12) + 1;
+      const properHouse = getHouseFromSign(planet.rashi);
       return properHouse === houseNumber;
     });
     return {
@@ -52,13 +56,6 @@ const InteractiveKundaliChart: React.FC<InteractiveKundaliChartProps> = ({
       planets: planetsInHouse
     };
   });
-
-  // Calculate house position based on ascendant
-  const getHousePosition = (houseNumber: number) => {
-    const adjustedHouse = ((houseNumber - ascendant + 12) % 12) || 12;
-    return adjustedHouse;
-  };
-
   // House meanings for better understanding
   const houseTranslations = {
     hi: {
